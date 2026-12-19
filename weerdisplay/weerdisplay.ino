@@ -159,10 +159,10 @@ static void showInfoThenWeather() {
   int found = scanNodes(aps, 6);
   wifiOff();
   if (found > 0) {
-    ent.wifi = R_OK; ent.rssi = (int8_t)aps[0].rssi; ent.channel = (uint8_t)aps[0].channel;
+    ent.wifi = RES_OK; ent.rssi = (int8_t)aps[0].rssi; ent.channel = (uint8_t)aps[0].channel;
     ent.node = (uint16_t)(aps[0].bssid[4] << 8 | aps[0].bssid[5]);
-  } else ent.wifi = R_NOSSID;
-  ent.ntp = ent.weather = R_NOTDUE;
+  } else ent.wifi = RES_NOSSID;
+  ent.ntp = ent.weather = RES_NOTDUE;
 
   time_t nowT = time(nullptr);
   char nowS[8], lastS[8], nextS[8], okS[8];
@@ -234,7 +234,7 @@ void setup() {
   memset(&ent, 0, sizeof ent);
   ent.wake = rr == ESP_RST_POWERON ? 2 : rr == ESP_RST_BROWNOUT ? 3 : rr == ESP_RST_DEEPSLEEP ? (wake == ESP_SLEEP_WAKEUP_EXT0 ? 1 : 0) : 4;
   if (wdFired) { ent.wake |= 0x80; wdFired = false; }
-  ent.wifi = ent.ntp = ent.weather = R_SKIP;
+  ent.wifi = ent.ntp = ent.weather = RES_SKIP;
   time_t t0 = time(nullptr);
   ent.epoch = t0 >= 1700000000 ? (uint32_t)t0 : 0;
 
@@ -256,14 +256,14 @@ void setup() {
   for (int attempt = 0; attempt < WAKE_TRIES && !success; attempt++) {
     ent.attempts = attempt + 1;
     if (attempt > 0) { wifiOff(); delay(3000); }
-    ent.wifi = R_SKIP; ent.weather = R_SKIP; if (!synced) ent.ntp = R_SKIP;
+    ent.wifi = RES_SKIP; ent.weather = RES_SKIP; if (!synced) ent.ntp = RES_SKIP;
 
     if (!wifiConnect(attempt + failStreak, ci)) {         // failStreak: na een mislukte wake een ander Deco-punt proberen
-      ent.wifi = ci.notFound ? R_NOSSID : R_FAIL;
+      ent.wifi = ci.notFound ? RES_NOSSID : RES_FAIL;
       ent.detail = (int16_t)ci.status;
       continue;
     }
-    ent.wifi = R_OK;
+    ent.wifi = RES_OK;
     okConn = ci;
     ent.node = (uint16_t)(ci.bssid[4] << 8 | ci.bssid[5]);
     ent.channel = (uint8_t)ci.channel; ent.rssi = (int8_t)ci.rssi; ent.connectDs = ci.ds; ent.path = ci.fast ? 0 : 1;
@@ -271,10 +271,10 @@ void setup() {
     if (!synced) {
       time_t tBefore = time(nullptr);                     // klok van het bord, vlak voor het gelijkzetten
       struct tm now;
-      if (!syncTime(now)) { ent.ntp = R_FAIL; ent.detail = 0; continue; }
+      if (!syncTime(now)) { ent.ntp = RES_FAIL; ent.detail = 0; continue; }
       tReal = time(nullptr);                              // nu de echte tijd
       synced = true;
-      ent.ntp = R_OK;
+      ent.ntp = RES_OK;
       ent.epoch = (uint32_t)tReal;
       if (wake == ESP_SLEEP_WAKEUP_TIMER && sleepFromSync) {
         ent.asked = sleepAskedS;
@@ -287,14 +287,14 @@ void setup() {
       slot = refreshSlot(tReal);
     }
 
-    if (slot == lastSlot) { wifiOff(); ent.weather = R_NOTDUE; success = true; break; }
+    if (slot == lastSlot) { wifiOff(); ent.weather = RES_NOTDUE; success = true; break; }
 
     String json;
     int code = 0;
     bool ok = fetchWeather(json, code);
     wifiOff();
     if (ok && parseForecast(json.c_str(), model, effectiveHour(tReal))) {
-      ent.weather = R_OK;
+      ent.weather = RES_OK;
       showModel(model);
       savedModel = model;
       haveModel = true;
@@ -303,7 +303,7 @@ void setup() {
       lastSlot = slot;
       success = true;
     } else {
-      ent.weather = R_FAIL;
+      ent.weather = RES_FAIL;
       ent.detail = (int16_t)(ok ? -100 : code);
     }
   }

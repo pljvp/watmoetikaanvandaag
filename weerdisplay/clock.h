@@ -115,7 +115,7 @@ inline bool updateRatio(double& ratio, bool& calibrated, time_t sleepStartReal, 
 // ---------- Klokdata-logboek (7 dagen) ----------
 
 // Resultaat per stap. 3 = niet geprobeerd (een eerdere stap mislukte), 4 = niet nodig (nog niet aan de beurt).
-enum { R_OK = 0, R_NOSSID = 1, R_FAIL = 2, R_SKIP = 3, R_NOTDUE = 4 };
+enum { RES_OK = 0, RES_NOSSID = 1, RES_FAIL = 2, RES_SKIP = 3, RES_NOTDUE = 4 };
 
 // Eén regel per wake: 32 bytes.
 struct ClockEntry {
@@ -131,7 +131,7 @@ struct ClockEntry {
   uint8_t channel;       // wifi-kanaal
   uint8_t wake;          // 0 timer, 1 knop, 2 stroom aan, 3 onderspanning, 4 andere reset; +0x80 = vorige wake afgebroken door de bewaking
   uint8_t path;          // 0 snelle verbinding, 1 zoeken
-  uint8_t wifi, ntp, weather;   // R_OK ... R_NOTDUE
+  uint8_t wifi, ntp, weather;   // RES_OK ... RES_NOTDUE
   uint8_t attempts;      // aantal pogingen in deze wake
 };
 static_assert(sizeof(ClockEntry) == 32, "ClockEntry moet 32 bytes zijn");
