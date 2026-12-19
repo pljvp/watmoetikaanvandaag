@@ -307,7 +307,7 @@ struct InfoData { const char* now; const char* last; const char* next; float vol
 static void drawInfo(Adafruit_GFX& g, const InfoData& d) {
   g.fillScreen(PAPER);
   Txt u; u.begin(g); u.setFontMode(1); u.setForegroundColor(INK); u.setBackgroundColor(PAPER);
-  const int base[5] = {30, 48, 66, 84, 102};
+  const int base[5] = {20, 38, 56, 74, 92};
   const int X = 130;
   printAt(u, FONT_SMALL, UI_COL_X[0], base[0], "huidige tijd");          printAt(u, FONT_NUM, X, base[0], d.now);
   printAt(u, FONT_SMALL, UI_COL_X[0], base[1], "laatste verversing");
@@ -331,7 +331,7 @@ static void drawInfo(Adafruit_GFX& g, const InfoData& d) {
   }
   if (d.lastOk[0] != '-') {
     snprintf(b, sizeof b, "%s  %d dBm", d.lastOk, d.lastOkRssi);
-    printAt(u, FONT_SMALL, UI_COL_X[0], 119, "laatst verbonden");
-    printAt(u, FONT_NUM, X, 119, b);
+    printAt(u, FONT_SMALL, UI_COL_X[0], 109, "laatst verbonden");
+    printAt(u, FONT_NUM, X, 109, b);
   }
 }
