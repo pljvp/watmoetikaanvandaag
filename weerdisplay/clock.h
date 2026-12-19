@@ -16,7 +16,9 @@
 
 // Het bord wordt zoveel seconden vóór een verversingsmoment wakker. Wordt het in dit venster
 // wakker, dan ververst het meteen: een paar minuten verschil maakt voor het weer niets uit.
-#define CLOCK_EARLY_S 300
+// Het venster is 30 seconden ruimer dan de wektijd, zodat een seconde te vroeg wakker worden geen tweede wake kost.
+#define CLOCK_EARLY_S  300
+#define CLOCK_WINDOW_S 330
 
 static const int REFRESH_HOURS[4] = {REFRESH_H0, REFRESH_H1, REFRESH_H2, REFRESH_H3};
 
@@ -49,7 +51,7 @@ inline time_t nextRefreshAfter(const struct tm& t, time_t nowT) {
 
 // "Effectieve tijd": nu plus het vroege venster. Daarmee bepalen we of er ververst moet worden
 // en welke kolommen er horen (zie layoutFor in weather.h).
-inline time_t effectiveTime(time_t nowT) { return nowT + CLOCK_EARLY_S; }
+inline time_t effectiveTime(time_t nowT) { return nowT + CLOCK_WINDOW_S; }
 
 inline int32_t refreshSlot(time_t nowT) {
   time_t eff = effectiveTime(nowT);
@@ -72,7 +74,20 @@ inline time_t nextRefreshShown(time_t nowT) {
 
 // Echte seconden tot we wakker moeten worden (verversing min het vroege venster). Kan <= 0 zijn.
 inline long secondsUntilWake(time_t nowT) {
-  return (long)(nextRefreshShown(nowT) - CLOCK_EARLY_S - nowT);
+  time_t eff = nowT + CLOCK_EARLY_S;                    // de wektijd blijft 5 minuten; alleen het "is het al tijd"-venster is ruimer
+  struct tm t; localtime_r(&eff, &t);
+  return (long)(nextRefreshAfter(t, eff) - CLOCK_EARLY_S - nowT);
+}
+
+// ---------- Opnieuw proberen na een mislukking ----------
+// streak = aantal mislukte wakes op rij (1 of meer). 5, 15, 30 minuten, daarna elk uur.
+inline long retryLadder(int streak) { return streak <= 1 ? 300 : streak == 2 ? 900 : streak == 3 ? 1800 : 3600; }
+
+// Wachttijd tot de volgende poging, nooit voorbij het volgende wekmoment voor een verversing.
+inline long retryDelay(int streak, time_t nowT) {
+  long d = retryLadder(streak);
+  if (nowT >= 1700000000) { long w = secondsUntilWake(nowT); if (w > 5 && w < d) d = w; }
+  return d;
 }
 
 // ---------- Klokcorrectie ----------
@@ -99,13 +114,28 @@ inline bool updateRatio(double& ratio, bool& calibrated, time_t sleepStartReal, 
 
 // ---------- Klokdata-logboek (7 dagen) ----------
 
+// Resultaat per stap. 3 = niet geprobeerd (een eerdere stap mislukte), 4 = niet nodig (nog niet aan de beurt).
+enum { R_OK = 0, R_NOSSID = 1, R_FAIL = 2, R_SKIP = 3, R_NOTDUE = 4 };
+
+// Eén regel per wake: 32 bytes.
 struct ClockEntry {
-  uint32_t epoch;        // echte tijd van de synchronisatie
+  uint32_t epoch;        // echte tijd (0 = klok onbekend)
   int32_t asked;         // gevraagde slaap vooraf in seconden (0 = onbekend)
   int32_t realElapsed;   // echt verstreken sinds het begin van die slaap (0 = onbekend)
   int32_t preError;      // klok van het bord min echte tijd vlak voor de sync, in seconden
+  uint16_t node;         // laatste 2 bytes van het adres (BSSID) van het wifi-punt (0 = geen verbinding)
+  uint16_t battMv;       // batterijspanning in millivolt
+  uint16_t connectDs;    // tijd tot de wifi-verbinding, in tienden van seconden
+  int16_t detail;        // bij een mislukking: wifi-status, HTTP-code (negatief = fout) of -100 (antwoord onleesbaar)
+  int8_t rssi;           // signaal in dBm (0 = onbekend)
+  uint8_t channel;       // wifi-kanaal
+  uint8_t wake;          // 0 timer, 1 knop, 2 stroom aan, 3 onderspanning, 4 andere reset; +0x80 = vorige wake afgebroken door de bewaking
+  uint8_t path;          // 0 snelle verbinding, 1 zoeken
+  uint8_t wifi, ntp, weather;   // R_OK ... R_NOTDUE
+  uint8_t attempts;      // aantal pogingen in deze wake
 };
-#define CLOCK_LOG_MAX 64
+static_assert(sizeof(ClockEntry) == 32, "ClockEntry moet 32 bytes zijn");
+#define CLOCK_LOG_MAX 96     // 96 x 32 bytes = 3 KB: past in één NVS-pagina
 
 // Begin van de dag, 6 dagen geleden (lokale tijd): alles daarvoor wordt gewist.
 // Op dag 8 verdwijnt zo dag 1; er blijven 7 dagen over (6 volle dagen plus vandaag).
@@ -115,9 +145,10 @@ inline time_t logCutoff(time_t nowT) {
   return mktime(&t);
 }
 
+// Regels zonder tijd (klok onbekend) blijven staan tot ze door nieuwere uit het logboek worden verdrongen.
 inline int trimClockLog(ClockEntry* a, int n, time_t cutoff) {
   int k = 0;
-  for (int i = 0; i < n; i++) if ((time_t)a[i].epoch >= cutoff) a[k++] = a[i];
+  for (int i = 0; i < n; i++) if (a[i].epoch < 1700000000u || (time_t)a[i].epoch >= cutoff) a[k++] = a[i];   // klok onbekend: bewaren
   return k;
 }
 

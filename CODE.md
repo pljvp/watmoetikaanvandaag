@@ -12,7 +12,7 @@ De code bestaat uit negen bestanden in een map `weerdisplay` (geleverd als `weer
 | `clock.h` | code | verversingsmomenten, slaaptijd met klokcorrectie, logboek van 7 dagen (alleen rekenwerk) |
 | `weather.h` | code | weerlogica: dagdelen, kolomindeling, Beaufort, iconen, maanvorm, lezen van het antwoord |
 | `ui.h` | code (jouw maten) | tekent het scherm, het infoscherm, alle iconen en de windpijlen |
-| `net.h` | code | wifi (met onthouden kanaal), klok via internet, ophalen via HTTPS |
+| `net.h` | code | wifi (zoeken, sterkste punt, onthouden punt), klok via internet, ophalen via HTTPS |
 | `certs.h` | code | basiscertificaten voor de controle van de HTTPS-verbinding |
 | `config.h` | **jij** | instellingen: locatie, verjaardagen, verversingsuren, knop, rotatie; maak het van `config.h.example` (staat niet in de repo) |
 | `config.h.example` | voorbeeld | sjabloon voor `config.h` |
@@ -80,8 +80,8 @@ De laatste regel met `i:` noemt de uitgever. Staat die naam (bijvoorbeeld ISRG R
 
 1. **Wakker worden.** Van een timer (verversing) of van de knop (infoscherm).
 2. **Timer:** wifi aan, klok gelijkzetten via internet, klok meten en loggen, kijken of er een nieuw verversingsmoment is, weer ophalen (2 dagen), scherm tekenen, wifi uit, slapen tot 5 minuten voor het volgende verversingsmoment.
-3. **Knop:** batterij meten, wifi aan en signaal meten, infoscherm tekenen, wachten op de knop (of 10 seconden), weer terugzetten, slapen.
-4. **Fout:** het oude beeld blijft staan, een mislukte poging wordt onthouden (voor het infoscherm) en na 15 minuten (wifi of klok) of 30 minuten (weer) volgt een nieuwe poging.
+3. **Knop:** batterij meten, wifi zoeken (niet verbinden), infoscherm tekenen, wachten op de knop (of 10 seconden), weer terugzetten, slapen.
+4. **Fout:** het oude beeld blijft staan en de poging wordt onthouden (voor het infoscherm). Het bord probeert het in dezelfde wake nog een keer (met een ander Deco-punt), daarna na 5, 15 en 30 minuten, dan elk uur (nooit later dan het volgende wekmoment). Een bewaking (150 s) laat een vastgelopen wake slapen en proberen.
 
 Tussen de verversingen staat het bord in diepe slaap en gebruikt alleen de klok stroom. Het scherm houdt het beeld vast zonder stroom (en gaat in slaapstand, `hibernate`).
 
@@ -127,13 +127,20 @@ Na de knop wordt de slaaptijd berekend op de klok van het bord zelf (niet nieuw 
 
 ### Klokdata-logboek
 
-Bij elke synchronisatie komt er een regel in het flashgeheugen (dus ook na stroomuitval). Er blijft 7 dagen bewaard: vandaag plus de 6 dagen ervoor. Zodra dag 8 begint, verdwijnt dag 1. Er passen maximaal 64 regels in.
+Bij elke wake komt er een regel in het flashgeheugen (dus ook na stroomuitval), ook bij mislukte pogingen en bij de knop. Tijden zijn lokale tijd. Er blijven 7 dagen bewaard (vandaag plus de 6 ervoor), maximaal 96 regels; bij veel mislukkingen kan dat korter zijn. Het logboek heeft een nieuw formaat; het oude logboek wordt gewist.
 
 Lezen: sluit het bord met USB aan en open Tools → Serial Monitor op 115200 (dit herstart het bord meestal), of druk op de resetknop. Het logboek verschijnt na enkele seconden. Een regel bevat:
 
 | Kolom | Betekenis |
 |---|---|
-| datum, tijd | het moment van de synchronisatie |
+| datum, tijd | het moment van de wake |
+| wake | t timer, k knop, s stroom aan, b onderspanning, r reset; `!` = de vorige wake is afgebroken door de bewaking |
+| wifi, tijd, weer | ok, mis (mislukt), geenNet (netwerk niet gevonden), - (niet geprobeerd), nvt (niet nodig) |
+| p | aantal pogingen in deze wake |
+| node, kan, dBm | laatste 2 bytes van het adres van het Deco-punt, kanaal en signaal |
+| verb, pad | seconden tot verbonden; z = snel (onthouden punt), x = zoeken |
+| accu | batterijspanning in volt |
+| detail | bij een mislukking: wifi-status, HTTP-code (negatief = fout) of -100 (antwoord onleesbaar) |
 | gevraagd | de slaap die het bord vroeg, in seconden |
 | echt | de echt verstreken tijd, in seconden |
 | ratio | echt gedeeld door gevraagd (1,0000 is een klok die precies loopt) |
@@ -141,11 +148,11 @@ Lezen: sluit het bord met USB aan en open Tools → Serial Monitor op 115200 (di
 
 ### Infoscherm
 
-Toont huidige tijd, laatste verversing (bij een mislukte poging staat er "mislukt" achter), volgende verversing, de batterij en het wifi-signaal. De batterij komt uit de spanning op GPIO 35 (de helft van de echte spanning): 3,3 V is 0%, 4,2 V is 100%, afgerond op 10%. Dat is een grove schatting. Het wifi-signaal wordt live gemeten: het bord verbindt eerst en dat duurt meestal 5 tot 10 seconden, bij een mislukte verbinding maximaal ongeveer 20 seconden. De staafjes: 4 boven -55 dBm, 3 boven -65, 2 boven -75, 1 boven -85, anders geen. De tijd op het scherm komt van de klok van het bord; staat die nog niet goed, dan staat er `--:--`.
+Toont huidige tijd, laatste verversing (bij een mislukte poging staat er "mislukt" achter), volgende verversing, de batterij en het wifi-signaal. De batterij komt uit de spanning op GPIO 35 (de helft van de echte spanning): 3,3 V is 0%, 4,2 V is 100%, afgerond op 10%. Dat is een grove schatting. Het wifi-signaal komt uit een zoekronde van ongeveer 2 seconden (het sterkste Deco-punt); het bord verbindt niet. Staat het netwerk er niet bij, dan staat er "niet gevonden". Eronder staat wanneer het bord voor het laatst verbond. De staafjes: 4 boven -55 dBm, 3 boven -65, 2 boven -75, 1 boven -85, anders geen. De tijd op het scherm komt van de klok van het bord; staat die nog niet goed, dan staat er `--:--`.
 
 ### Wifi snel verbinden
 
-Het bord onthoudt het kanaal en het adres van je router (in de slaap). De volgende keer verbindt het daarmee direct, zonder te zoeken. Lukt dat niet binnen 8 seconden, dan zoekt het gewoon opnieuw.
+Na een volledig gelukte wake onthoudt het bord het kanaal en het adres van het Deco-punt. De volgende keer verbindt het daarmee direct (maximaal 6 seconden). Bij elke mislukking (wifi, tijd of weer) wordt dat geheugen gewist. Zonder geheugen zoekt het bord eerst (ongeveer 2 seconden), verbindt met het sterkste punt en neemt na een mislukking een volgend punt. Staat het netwerk niet in de lucht, dan geeft het meteen op.
 
 ## Testen en beperkingen
 
@@ -177,5 +184,5 @@ Aannames die nog moeten blijken: de systeemtijd van het bord blijft behouden tij
 | Bord toont niets of oud beeld | batterij of USB aansluiten; controleer de schuifschakelaar; kijk in de seriële monitor naar het logboek |
 | Compileerfout over `REFRESH_H0`, `REFRESH_H1` of `INFO_BUTTON_PIN` | `config.h` is nog niet vervangen door de nieuwste |
 | Upload blijft op "Connecting......" hangen | druk niet blind op knoppen; het bord start vanzelf in uploadmodus. Probeer een andere kabel of poort |
-| Geen nieuw weer | controleer het certificaat (opdracht hierboven), de wifi (2,4 GHz) en het infoscherm voor "geen verbinding" of "mislukt" |
+| Geen nieuw weer | controleer het certificaat (opdracht hierboven), de wifi (2,4 GHz) en het infoscherm voor "niet gevonden" of "mislukt"; het logboek toont per stap wat misging |
 | Bij een foutmelding of raar beeld | noteer de melding en bij welke stap het mislukt |

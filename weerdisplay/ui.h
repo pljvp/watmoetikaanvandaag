@@ -302,7 +302,8 @@ static void drawWifiBars(Adafruit_GFX& g, int x, int yBottom, int bars) {
     else          g.drawRect(bx, yBottom - h + 1, 3, h, INK);
   }
 }
-struct InfoData { const char* now; const char* last; const char* next; float volt; int pct; bool wifiOk; int rssi; bool lastFailed; };
+// wifiOk = het netwerk is gezien bij een zoekronde (rssi = sterkste punt); lastOk = tijd van de laatste gelukte verbinding ("--:--" = onbekend).
+struct InfoData { const char* now; const char* last; const char* next; float volt; int pct; bool wifiOk; int rssi; bool lastFailed; const char* lastOk; int lastOkRssi; };
 static void drawInfo(Adafruit_GFX& g, const InfoData& d) {
   g.fillScreen(PAPER);
   Txt u; u.begin(g); u.setFontMode(1); u.setForegroundColor(INK); u.setBackgroundColor(PAPER);
@@ -321,11 +322,16 @@ static void drawInfo(Adafruit_GFX& g, const InfoData& d) {
   printAt(u, FONT_NUM, X + 24, base[3], b);
   printAt(u, FONT_SMALL, UI_COL_X[0], base[4], "wifi");
   if (!d.wifiOk) {
-    printAt(u, FONT_NUM, X, base[4], "geen verbinding");
+    printAt(u, FONT_NUM, X, base[4], "niet gevonden");
   } else {
     int bars = d.rssi > -55 ? 4 : d.rssi > -65 ? 3 : d.rssi > -75 ? 2 : d.rssi > -85 ? 1 : 0;
     drawWifiBars(g, X, base[4], bars);
     snprintf(b, sizeof b, "%d dBm", d.rssi);
     printAt(u, FONT_NUM, X + 24, base[4], b);
+  }
+  if (d.lastOk[0] != '-') {
+    snprintf(b, sizeof b, "%s  %d dBm", d.lastOk, d.lastOkRssi);
+    printAt(u, FONT_SMALL, UI_COL_X[0], 119, "laatst verbonden");
+    printAt(u, FONT_NUM, X, 119, b);
   }
 }

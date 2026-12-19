@@ -29,7 +29,7 @@ De kolommen schuiven op met het moment van de dag, zodat je altijd de eerstvolge
 
 De verversing van 06:00 vernieuwt alleen de voorspelling, zodat je bij het wakker worden de nieuwste hebt. Dagdelen: ochtend 06 tot 12, middag 12 tot 18, avond 18 tot 24.
 
-**Infoscherm:** een druk op de knop (GPIO 39) toont de huidige tijd, laatste en volgende verversing, de batterij (spanning en percentage) en het wifi-signaal (live gemeten). Het blijft staan tot je weer drukt, of 10 seconden. Mislukte verbindingen worden vermeld.
+**Infoscherm:** een druk op de knop (GPIO 39) toont de huidige tijd, laatste en volgende verversing, de batterij (spanning en percentage) en het wifi-signaal (zoekronde van ongeveer 2 seconden, zonder te verbinden; "niet gevonden" als het netwerk niet in de lucht is) en wanneer het bord voor het laatst verbond. Het blijft staan tot je weer drukt, of 10 seconden.
 
 ## Hardware
 
@@ -50,7 +50,8 @@ Tinytronics bevestigde schriftelijk dat zij versie T5_V2.3.1_2.13 leveren en dat
 2. Het maakt wifi aan en zet de klok gelijk via internet.
 3. Het haalt de voorspelling voor 2 dagen op bij [Open-Meteo](https://open-meteo.com) (gratis, geen sleutel, HTTPS met certificaatcontrole).
 4. Het rekent de drie kolommen uit, ververst het scherm en slaapt weer.
-5. Tussen de verversingen draait alleen de klok. Een klokcorrectie zorgt dat het bord op tijd wakker wordt (zie [CODE.md](CODE.md)).
+5. Lukt wifi, tijd of weer niet, dan probeert het bord het meteen nog een keer (met een ander Deco-punt) en daarna na 5, 15 en 30 minuten, en dan elk uur. Elke wake komt in het logboek, ook de mislukte.
+6. Tussen de verversingen draait alleen de klok. Een klokcorrectie zorgt dat het bord op tijd wakker wordt (zie [CODE.md](CODE.md)).
 
 ## Veiligheid
 
